@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>e-Kinerja Fauza — Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #0f172a);
+      --surface: var(--tg-theme-secondary-bg-color, #1e293b);
+      --text: var(--tg-theme-text-color, #f1f5f9);
+      --muted: var(--tg-theme-hint-color, #94a3b8);
+      --primary: var(--tg-theme-button-color, #3b82f6);
+      --primary-text: var(--tg-theme-button-text-color, #ffffff);
+      --border: rgba(148, 163, 184, 0.22);
+      --success: #10b981;
+      --danger: #ef4444;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 80px;
+    }
+    .container { max-width: 720px; margin: 0 auto; padding: 14px 12px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 1.15rem; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 0.78rem; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600;
+      background: rgba(59, 130, 246, 0.16); color: var(--primary); border: 1px solid rgba(59, 130, 246, 0.35);
+      white-space: nowrap;
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.16); color: var(--success); border-color: rgba(16, 185, 129, 0.35); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 0.96rem; font-weight: 700; }
+    .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+    .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .stat-label { font-size: 0.72rem; color: var(--muted); }
+    .stat-value { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+    .progress-wrap { background: var(--bg); border-radius: 999px; height: 8px; overflow: hidden; border: 1px solid var(--border); }
+    .progress-bar { height: 100%; background: linear-gradient(90deg, var(--primary), var(--success)); transition: width 0.3s ease; width: 0%; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .tab-btn {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      padding: 9px 6px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 0.8rem; text-align: center;
+    }
+    .tab-btn.active { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group.full { grid-column: 1 / -1; }
+    label { font-size: 0.76rem; color: var(--muted); font-weight: 600; }
+    input, select {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 10px; font-size: 0.88rem; font-family: inherit;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .chip {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 5px 10px; font-size: 0.74rem; cursor: pointer;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button.btn {
+      flex: 1 1 auto; padding: 10px 12px; border-radius: 9px; border: 1px solid transparent;
+      font-weight: 600; font-size: 0.85rem; cursor: pointer; text-align: center;
+    }
+    .btn-primary { background: var(--primary); color: var(--primary-text); }
+    .btn-success { background: var(--success); color: #052e16; }
+    .btn-outline { background: transparent; color: var(--text); border-color: var(--border); }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); color: var(--danger); border-color: rgba(239, 68, 68, 0.35); }
+    .btn-sm { flex: 0 0 auto; padding: 6px 10px; font-size: 0.76rem; }
+    .entry-list { display: flex; flex-direction: column; gap: 8px; }
+    .entry-item {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .entry-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .entry-meta { font-size: 0.76rem; color: var(--muted); }
+    .entry-title { font-weight: 600; font-size: 0.9rem; }
+    .entry-paket { font-size: 0.82rem; color: var(--primary); }
+    .entry-actions { display: flex; gap: 6px; margin-top: 2px; }
+    .empty { color: var(--muted); text-align: center; padding: 20px 8px; font-size: 0.85rem; }
+    .hint { font-size: 0.74rem; color: var(--muted); margin-top: 3px; }
+    .toast {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: #0b1220; color: #f8fafc; border: 1px solid var(--primary);
+      padding: 10px 16px; border-radius: 10px; font-size: 0.84rem;
+      display: none; z-index: 99; max-width: 92vw; text-align: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .toast.show { display: block; }
+    a { color: var(--primary); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>e-Kinerja Fauza</h1>
+        <div class="subtitle" id="userSubtitle">Panel Paket &amp; Pekerjaan Harian</div>
+      </div>
+      <div id="syncBadge" class="badge">Belum Konek</div>
+    </header>
+
+    <div class="card">
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">Menit Terjadwal</div>
+          <div class="stat-value" id="statMenit">0 / 6.750</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Paket / Hari</div>
+          <div class="stat-value" id="statCount">0 entri • 0 hr</div>
+        </div>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+      <div class="hint" id="progressHint">Sen–Kam maks 465m • Jumat maks 390m • Target Des: 21/22 Des</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="jadwal">📅 Paket</button>
+      <button class="tab-btn" data-tab="templates">🧩 Template</button>
+      <button class="tab-btn" data-tab="sync">⚙️ Sync &amp; Bot</button>
+    </div>
+
+    <!-- TAB 1: PAKET PER TANGGAL -->
+    <div id="tab-jadwal" class="tab-panel active">
+      <div class="card">
+        <h2>+ Tambah Pekerjaan / Paket Pengadaan</h2>
+        <form id="jadwalForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="jTanggal">Tanggal</label>
+              <input type="date" id="jTanggal" required />
+              <div class="hint" id="jTanggalHint"></div>
+            </div>
+            <div class="form-group">
+              <label for="jMenit">Menit</label>
+              <input type="number" id="jMenit" min="1" max="465" required />
+            </div>
+            <div class="form-group full">
+              <label for="jJenis">Jenis &amp; Kegiatan</label>
+              <select id="jJenis" required></select>
+            </div>
+            <div class="form-group full">
+              <label for="jKeterangan">Uraian Pekerjaan</label>
+              <input type="text" id="jKeterangan" placeholder="Melakukan Reviu Dokumen Persiapan Pengadaan" required />
+              <div class="chips" id="presetChips"></div>
+            </div>
+            <div class="form-group full">
+              <label for="jCatatan">Nama Paket Pengadaan / Catatan</label>
+              <input type="text" id="jCatatan" placeholder="Contoh: Paket Rehabilitasi Jalan Bendo Gadungan" />
+            </div>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">+ Tambah</button>
+            <button type="button" class="btn btn-success" id="btnQuickSave">☁️ Simpan ke GitHub</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;">Daftar Paket Terjadwal</h2>
+          <button type="button" class="btn btn-outline btn-sm" id="btnReloadGh">🔄 Muat</button>
+        </div>
+        <div id="jadwalList" class="entry-list"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: TEMPLATE CADANGAN -->
+    <div id="tab-templates" class="tab-panel">
+      <div class="card">
+        <h2>+ Template Cadangan</h2>
+        <div class="hint" style="margin-bottom:10px;">Dipakai otomatis jika ada hari kerja belum diisi paket spesifik.</div>
+        <form id="tplForm">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label for="tJenis">Jenis &amp; Kegiatan</label>
+              <select id="tJenis" required></select>
+            </div>
+            <div class="form-group full">
+              <label for="tKeterangan">Uraian Pekerjaan</label>
+              <input type="text" id="tKeterangan" placeholder="Melakukan Evaluasi Administrasi, Teknis dan Harga" required />
+            </div>
+            <div class="form-group full">
+              <label for="tCatatan">Catatan Default</label>
+              <input type="text" id="tCatatan" placeholder="Evaluasi dokumen penawaran paket pengadaan" />
+            </div>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">+ Tambah</button>
+            <button type="button" class="btn btn-success" id="btnSaveTpl">☁️ Simpan Template</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Daftar Template Cadangan</h2>
+        <div id="tplList" class="entry-list"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: SYNC & BOT -->
+    <div id="tab-sync" class="tab-panel">
+      <div class="card">
+        <h2>Hubungkan ke GitHub (1x Setup)</h2>
+        <div class="hint" style="margin-bottom:10px;">
+          Token disimpan lokal di Telegram perangkat ini saja untuk menyimpan <code>config/jadwal.json</code> di repo privat Anda &amp; menjalankan bot.
+          Buat token (centang <code>repo</code> &amp; <code>workflow</code>) di
+          <a href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=eKinerjaFauzaMiniApp" target="_blank" rel="noopener">GitHub Tokens</a>.
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="ghRepo">Repo</label>
+            <input type="text" id="ghRepo" value="fauzapbj-boop/kinerjafauza" />
+          </div>
+          <div class="form-group">
+            <label for="ghBranch">Branch</label>
+            <input type="text" id="ghBranch" value="main" />
+          </div>
+          <div class="form-group full">
+            <label for="ghToken">GitHub Personal Access Token</label>
+            <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btnSaveConn">Simpan &amp; Muat Data</button>
+          <button type="button" class="btn btn-danger" id="btnClearToken">Hapus Token</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Jalankan Bot e-Kinerja Sekarang</h2>
+        <div class="hint" style="margin-bottom:10px;">Hasil langsung dikirim ke chat @KinerjaFauza_bot (±30 detik).</div>
+        <div class="actions">
+          <button type="button" class="btn btn-outline" onclick="triggerWorkflow('status', false)">📊 Cek Status</button>
+          <button type="button" class="btn btn-outline" onclick="triggerWorkflow('auto-fill-week', false)">🧪 Simulasi Minggu</button>
+          <button type="button" class="btn btn-success" onclick="triggerWorkflow('auto-fill-today', true)">🚀 Entri Hari Ini</button>
+          <button type="button" class="btn btn-primary" onclick="triggerWorkflow('auto-fill-week', true)">🚀 Entri Minggu Ini</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (u && u.first_name) {
+        document.getElementById("userSubtitle").textContent = `Halo, ${u.first_name} • JF Pengelola PBJ Kab. Kediri`;
+      }
+    }
+
+    function haptic(type = "light") {
+      try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(type); } catch (_) {}
+    }
+
+    const JENIS_OPTIONS = [
+      { idjenis: "72", idkeg: "441", nama_jenis: "Memeriksa / Mengecek", nama_kegiatan: "Dokumen" },
+      { idjenis: "51", idkeg: "416", nama_jenis: "Menyusun", nama_kegiatan: "Konsep" },
+      { idjenis: "2",  idkeg: "4",   nama_jenis: "Rapat", nama_kegiatan: "Koordinasi" },
+      { idjenis: "3",  idkeg: "199", nama_jenis: "Mengetik", nama_kegiatan: "Konsep" },
+      { idjenis: "67", idkeg: "420", nama_jenis: "Pengawasan", nama_kegiatan: "Review / Pengecekan Ulang" },
+      { idjenis: "29", idkeg: "109", nama_jenis: "Mengonsep (Membuat Konsep)", nama_kegiatan: "Lain-Lain" },
+      { idjenis: "27", idkeg: "97",  nama_jenis: "Mengeset (Menyusun Berkas / Dokumen)", nama_kegiatan: "Berkas" },
+      { idjenis: "49", idkeg: "222", nama_jenis: "Mengolah", nama_kegiatan: "Data" },
+      { idjenis: "18", idkeg: "67",  nama_jenis: "Mempersiapkan Bahan / Materi", nama_kegiatan: "Rapat" },
+      { idjenis: "1",  idkeg: "1",   nama_jenis: "Apel", nama_kegiatan: "Pagi" },
+      { idjenis: "5",  idkeg: "21",  nama_jenis: "Menghadiri Undangan", nama_kegiatan: "Bimtek" },
+    ];
+
+    const PRESETS = [
+      "Melakukan Reviu Dokumen Persiapan Pengadaan",
+      "Melakukan Evaluasi Administrasi, Teknis dan Harga",
+      "Melakukan Evaluasi Kualifikasi Administrasi Teknis dan Harga",
+      "Menyusun Dokumen Pemilihan Paket Pengadaan",
+      "Koordinasi Persiapan Pengadaan Barang/Jasa",
+    ];
+
+    const HARI_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+    let state = { jadwal: [], templates: [], shaJadwal: null, shaTemplates: null };
+    const $ = (id) => document.getElementById(id);
+
+    function toast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(window._t);
+      window._t = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function getConn() {
+      return {
+        repo: localStorage.getItem("ek_repo") || "fauzapbj-boop/kinerjafauza",
+        branch: localStorage.getItem("ek_branch") || "main",
+        token: localStorage.getItem("ek_token") || "",
+      };
+    }
+
+    function limitForDate(s) {
+      if (!s) return 465;
+      const [y, m, d] = s.split("-").map(Number);
+      const wd = new Date(y, m - 1, d).getDay();
+      return (wd === 0 || wd === 6) ? 0 : (wd === 5 ? 390 : 465);
+    }
+    function hariForDate(s) {
+      const [y, m, d] = s.split("-").map(Number);
+      return HARI_ID[new Date(y, m - 1, d).getDay()];
+    }
+    function todayISO() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+    }
+    function nextWorkdayISO(s) {
+      const [y, m, d] = s.split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      do { dt.setDate(dt.getDate() + 1); } while (dt.getDay() === 0 || dt.getDay() === 6);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    }
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function populateSelects() {
+      const h = JENIS_OPTIONS.map((o, i) => `<option value="${i}">${o.nama_jenis} — ${o.nama_kegiatan}</option>`).join("");
+      $("jJenis").innerHTML = h;
+      $("tJenis").innerHTML = h;
+      $("presetChips").innerHTML = PRESETS.map((t) =>
+        `<button type="button" class="chip" onclick="document.getElementById('jKeterangan').value='${t.replace(/'/g, "\\'")}'">${t}</button>`
+      ).join("");
+    }
+
+    function updateDateHint() {
+      const tgl = $("jTanggal").value, lim = limitForDate(tgl);
+      const used = state.jadwal.filter((x) => x.tanggal === tgl).reduce((s, x) => s + Number(x.menit || 0), 0);
+      const sisa = Math.max(0, lim - used);
+      $("jMenit").max = Math.max(1, lim || 465);
+      $("jMenit").value = sisa > 0 ? sisa : (lim || 465);
+      $("jTanggalHint").textContent = lim === 0
+        ? `${hariForDate(tgl)}: Libur`
+        : `${hariForDate(tgl)} • Sisa ${sisa}/${lim}m`;
+    }
+
+    function renderStats() {
+      const tm = state.jadwal.reduce((s, x) => s + Number(x.menit || 0), 0);
+      const ud = new Set(state.jadwal.map((x) => x.tanggal)).size;
+      const pct = Math.min(100, (tm / 6750) * 100);
+      $("statMenit").textContent = `${tm.toLocaleString("id-ID")} / 6.750`;
+      $("statCount").textContent = `${state.jadwal.length} entri • ${ud} hr`;
+      $("progressBar").style.width = `${pct.toFixed(1)}%`;
+    }
+
+    function renderJadwal() {
+      const sorted = [...state.jadwal].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+      if (!sorted.length) {
+        $("jadwalList").innerHTML = `<div class="empty">Belum ada paket terjadwal. Tambah lewat form di atas!</div>`;
+        renderStats();
+        return;
+      }
+      $("jadwalList").innerHTML = sorted.map((item) => {
+        const idx = state.jadwal.indexOf(item);
+        const lim = limitForDate(item.tanggal);
+        return `
+          <div class="entry-item">
+            <div class="entry-top">
+              <div class="entry-meta"><strong>${hariForDate(item.tanggal)}, ${item.tanggal}</strong> • ${item.nama_jenis}</div>
+              <span class="badge ok">${item.menit}/${lim}m</span>
+            </div>
+            <div class="entry-title">${escapeHtml(item.keterangan)}</div>
+            ${item.catatan ? `<div class="entry-paket">📦 ${escapeHtml(item.catatan)}</div>` : ""}
+            <div class="entry-actions">
+              <button class="btn btn-outline btn-sm" onclick="duplicateNextDay(${idx})">+1 Hari Kerja</button>
+              <button class="btn btn-danger btn-sm" onclick="removeJadwal(${idx})">Hapus</button>
+            </div>
+          </div>`;
+      }).join("");
+      renderStats();
+    }
+
+    function renderTemplates() {
+      if (!state.templates.length) {
+        $("tplList").innerHTML = `<div class="empty">Belum ada template cadangan.</div>`;
+        return;
+      }
+      $("tplList").innerHTML = state.templates.map((t, i) => `
+        <div class="entry-item">
+          <div class="entry-meta">${t.nama_jenis} - ${t.nama_kegiatan}</div>
+          <div class="entry-title">${escapeHtml(t.keterangan)}</div>
+          ${t.catatan ? `<div class="entry-paket">${escapeHtml(t.catatan)}</div>` : ""}
+          <div class="entry-actions"><button class="btn btn-danger btn-sm" onclick="removeTemplate(${i})">Hapus</button></div>
+        </div>`).join("");
+    }
+
+    function saveLocalCache() {
+      localStorage.setItem("ek_jadwal_cache", JSON.stringify(state.jadwal));
+      localStorage.setItem("ek_tpl_cache", JSON.stringify(state.templates));
+    }
+
+    window.removeJadwal = (i) => { haptic(); state.jadwal.splice(i, 1); saveLocalCache(); renderJadwal(); updateDateHint(); toast("Dihapus."); };
+    window.duplicateNextDay = (i) => {
+      haptic();
+      const s = state.jadwal[i], nt = nextWorkdayISO(s.tanggal);
+      state.jadwal.push({ ...s, tanggal: nt, menit: Math.min(Number(s.menit), limitForDate(nt)) });
+      saveLocalCache(); renderJadwal(); updateDateHint(); toast(`Diduplikat ke ${nt}`);
+    };
+    window.removeTemplate = (i) => { haptic(); state.templates.splice(i, 1); saveLocalCache(); renderTemplates(); toast("Template dihapus."); };
+
+    function b64e(s) { return btoa(unescape(encodeURIComponent(s))); }
+    function b64d(s) { return decodeURIComponent(escape(atob(s.replace(/\n/g, "")))); }
+
+    async function ghFetch(p) {
+      const { repo, branch, token } = getConn();
+      if (!token) throw new Error("Token GitHub belum diset");
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/${p}?ref=${branch}`, {
+        headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}` },
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const d = await r.json();
+      return { sha: d.sha, json: JSON.parse(b64d(d.content)) };
+    }
+
+    async function ghSave(p, obj, sha, msg) {
+      const { repo, branch, token } = getConn();
+      if (!token) { toast("Isi GitHub Token dulu di tab Sync & Bot!"); switchTab("sync"); return null; }
+      let ls = sha;
+      try { ls = (await ghFetch(p)).sha; } catch (_) {}
+      const body = { message: msg, branch, content: b64e(JSON.stringify(obj, null, 2) + "\n") };
+      if (ls) body.sha = ls;
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/${p}`, {
+        method: "PUT",
+        headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return (await r.json()).content.sha;
+    }
+
+    async function loadFromGitHub() {
+      const { token } = getConn();
+      if (!token) {
+        $("syncBadge").textContent = "Perlu Token";
+        $("syncBadge").className = "badge";
+        state.jadwal = JSON.parse(localStorage.getItem("ek_jadwal_cache") || "[]");
+        state.templates = JSON.parse(localStorage.getItem("ek_tpl_cache") || "[]");
+        renderJadwal(); renderTemplates(); updateDateHint();
+        return;
+      }
+      try {
+        const [j, t] = await Promise.all([ghFetch("config/jadwal.json"), ghFetch("config/templates.json")]);
+        state.jadwal = j.json.items || [];
+        state.shaJadwal = j.sha;
+        state.templates = t.json.templates || [];
+        state.shaTemplates = t.sha;
+        saveLocalCache();
+        $("syncBadge").textContent = "Terhubung ✓";
+        $("syncBadge").className = "badge ok";
+        renderJadwal(); renderTemplates(); updateDateHint();
+        toast("Data GitHub dimuat.");
+      } catch (e) {
+        $("syncBadge").textContent = "Gagal Sync";
+        $("syncBadge").className = "badge";
+        toast(`Gagal muat: ${e.message}`);
+      }
+    }
+
+    window.triggerWorkflow = async (mode, apply) => {
+      haptic("medium");
+      const { repo, branch, token } = getConn();
+      if (!token) { toast("Isi GitHub Token dulu!"); return; }
+      if (apply && !confirm(`Yakin KIRIM SUNGGUHAN (${mode}) ke kinerja.kedirikab.go.id?`)) return;
+      try {
+        const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/auto-ekinerja.yml/dispatches`, {
+          method: "POST",
+          headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ ref: branch, inputs: { mode, apply: String(apply) } }),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        toast(`🚀 '${mode}' berjalan! Cek chat bot ±30 detik lagi.`);
+      } catch (e) { toast(`❌ ${e.message}`); }
+    };
+
+    function switchTab(n) {
+      haptic();
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === n));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${n}`));
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    $("jTanggal").addEventListener("change", updateDateHint);
+
+    $("jadwalForm").addEventListener("submit", (e) => {
+      e.preventDefault(); haptic();
+      const o = JENIS_OPTIONS[Number($("jJenis").value)], tgl = $("jTanggal").value, m = Number($("jMenit").value);
+      if (limitForDate(tgl) === 0) { toast("Pilih hari Senin–Jumat!"); return; }
+      state.jadwal.push({
+        tanggal: tgl, menit: m,
+        idjenis_kinerja: o.idjenis, idkegiatan: o.idkeg,
+        nama_jenis: o.nama_jenis, nama_kegiatan: o.nama_kegiatan,
+        output: "Kegiatan", standart_menit: 1,
+        keterangan: $("jKeterangan").value.trim(),
+        catatan: $("jCatatan").value.trim(),
+      });
+      saveLocalCache(); renderJadwal(); $("jCatatan").value = ""; updateDateHint();
+      toast("Ditambahkan! Ketuk 'Simpan ke GitHub'.");
+    });
+
+    $("tplForm").addEventListener("submit", (e) => {
+      e.preventDefault(); haptic();
+      const o = JENIS_OPTIONS[Number($("tJenis").value)];
+      state.templates.push({
+        idjenis_kinerja: o.idjenis, idkegiatan: o.idkeg,
+        nama_jenis: o.nama_jenis, nama_kegiatan: o.nama_kegiatan,
+        output: "Kegiatan", standart_menit: 1,
+        keterangan: $("tKeterangan").value.trim(),
+        catatan: $("tCatatan").value.trim(),
+      });
+      saveLocalCache(); renderTemplates(); $("tKeterangan").value = ""; $("tCatatan").value = "";
+      toast("Template ditambahkan!");
+    });
+
+    $("btnQuickSave").addEventListener("click", async () => {
+      haptic("medium");
+      try {
+        state.shaJadwal = await ghSave("config/jadwal.json", { _catatan: "Daftar paket pengadaan via Telegram Mini App.", items: state.jadwal }, state.shaJadwal, "chore(miniapp): update daftar paket pengadaan");
+        if (state.shaJadwal) toast("✅ Tersimpan ke GitHub!");
+      } catch (e) { toast(`❌ ${e.message}`); }
+    });
+
+    $("btnSaveTpl").addEventListener("click", async () => {
+      haptic("medium");
+      try {
+        state.shaTemplates = await ghSave("config/templates.json", { _catatan: "Template cadangan via Telegram Mini App.", templates: state.templates }, state.shaTemplates, "chore(miniapp): update template cadangan");
+        if (state.shaTemplates) toast("✅ Template tersimpan ke GitHub!");
+      } catch (e) { toast(`❌ ${e.message}`); }
+    });
+
+    $("btnReloadGh").addEventListener("click", loadFromGitHub);
+    $("btnSaveConn").addEventListener("click", () => {
+      haptic();
+      localStorage.setItem("ek_repo", $("ghRepo").value.trim());
+      localStorage.setItem("ek_branch", $("ghBranch").value.trim() || "main");
+      localStorage.setItem("ek_token", $("ghToken").value.trim());
+      loadFromGitHub();
+    });
+    $("btnClearToken").addEventListener("click", () => {
+      localStorage.removeItem("ek_token"); $("ghToken").value = "";
+      $("syncBadge").textContent = "Perlu Token"; $("syncBadge").className = "badge";
+      toast("Token dihapus.");
+    });
+
+    populateSelects();
+    const c = getConn();
+    $("ghRepo").value = c.repo; $("ghBranch").value = c.branch; $("ghToken").value = c.token;
+    $("jTanggal").value = todayISO();
+    loadFromGitHub();
+  </script>
+</body>
+</html>
