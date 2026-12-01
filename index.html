@@ -252,7 +252,7 @@
         <div class="hint" style="margin:-6px 0 10px;">Hasil langsung dikirim ke chat @KinerjaFauza_bot (±30 detik).</div>
         <div class="btn-grid">
           <button type="button" class="btn btn-outline" onclick="triggerWorkflow('status', false)">📊 Cek Status</button>
-          <button type="button" class="btn btn-outline" onclick="triggerWorkflow('auto-fill-week', false)">🧪 Simulasi</button>
+          <button type="button" class="btn btn-outline" onclick="triggerTelegramPoll()">📸 Proses Foto/Chat</button>
           <button type="button" class="btn btn-success" onclick="triggerWorkflow('auto-fill-today', true)">🚀 Isi Hari Ini</button>
           <button type="button" class="btn btn-primary" onclick="triggerWorkflow('auto-fill-week', true)">🚀 Isi Minggu</button>
         </div>
@@ -679,6 +679,22 @@
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         toast(`🔄 '${mode}' berjalan! Data ter-update ±25 detik.`);
         setTimeout(() => loadFromGitHub(), 28000);
+      } catch (e) { toast(`❌ ${e.message}`); }
+    };
+
+    window.triggerTelegramPoll = async () => {
+      haptic("medium");
+      const { repo, branch, token } = getConn();
+      if (!token) { toast("Isi GitHub Token dulu di bawah!"); return; }
+      try {
+        const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/telegram-bot.yml/dispatches`, {
+          method: "POST",
+          headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ ref: branch }),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        toast("📸 Memproses foto/pesan Telegram (±20 detik)...");
+        setTimeout(() => loadFromGitHub(), 24000);
       } catch (e) { toast(`❌ ${e.message}`); }
     };
 
