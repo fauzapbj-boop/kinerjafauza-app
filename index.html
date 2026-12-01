@@ -232,7 +232,16 @@
           <button type="button" class="btn btn-outline btn-sm" style="width:100%;" id="segAntrean" onclick="setDaftarTab('antrean')">⏳ Antrean (0)</button>
         </div>
         <div id="ekinList" class="list"></div>
-        <div id="jadwalList" class="list" style="display:none;"></div>
+        <div id="antreanWrap" style="display:none;">
+          <div id="jadwalList" class="list"></div>
+          <div class="btn-grid" style="margin-top:12px;">
+            <button type="button" class="btn btn-success" onclick="triggerWorkflow('auto-fill-today', true)">🚀 Kirim Hari Ini</button>
+            <button type="button" class="btn btn-primary" onclick="triggerWorkflow('auto-fill-week', true)">🚀 Kirim Minggu Ini</button>
+          </div>
+          <div class="hint" style="text-align:center;margin-top:6px;">
+            Otomatis juga berjalan setiap <b>Sen–Jum 16:30 WIB</b> &amp; <b>Sabtu 19:00 / 22:00 WIB</b>.
+          </div>
+        </div>
       </div>
     </section>
 
@@ -376,7 +385,7 @@
       $("segEkin").style.width = "100%";
       $("segAntrean").style.width = "100%";
       $("ekinList").style.display = tab === "ekin" ? "flex" : "none";
-      $("jadwalList").style.display = tab === "antrean" ? "flex" : "none";
+      $("antreanWrap").style.display = tab === "antrean" ? "block" : "none";
     };
 
     function selectJenisByCode(idjenis, idkeg, namaJenis, namaKeg) {
