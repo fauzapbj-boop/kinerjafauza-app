@@ -144,13 +144,13 @@
 
     <div class="progress-card">
       <div class="progress-top">
-        <div class="progress-val" id="statMenit">0 <span>/ 6.750 mnt</span></div>
+        <div class="progress-val" id="statMenit">0 <span>/ 6.750 mnt (e-Kin)</span></div>
         <div class="progress-pct" id="statPct">0%</div>
       </div>
       <div class="bar-bg"><div class="bar-fill" id="progressBar"></div></div>
       <div class="progress-meta">
-        <span id="statInfo">0 paket • 0 hari</span>
-        <span>Sen–Kam 465m • Jum 390m</span>
+        <span id="statInfo">Kurang 6.750 mnt</span>
+        <span id="statUpdated">Belum sync e-Kin</span>
       </div>
     </div>
 
@@ -217,17 +217,22 @@
       </div>
     </section>
 
-    <!-- VIEW 3: DAFTAR PAKET TERJADWAL -->
+    <!-- VIEW 3: DAFTAR (SUDAH DI E-KIN vs BELUM TERENTRI) -->
     <section id="view-daftar" class="view">
       <div class="card">
         <div class="card-title">
-          <span>Daftar Paket Terjadwal</span>
+          <span>Status &amp; Daftar Kinerja</span>
           <div style="display:flex;gap:6px;">
-            <button type="button" class="btn btn-outline btn-sm" id="btnReloadGh">🔄</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnRefreshEkin" title="Tarik data terbaru dari situs e-Kinerja">🔄 e-Kin</button>
             <button type="button" class="btn btn-success btn-sm" id="btnSyncNow">☁️ Sync</button>
           </div>
         </div>
-        <div id="jadwalList" class="list"></div>
+        <div class="btn-grid" style="margin-top:0;margin-bottom:12px;">
+          <button type="button" class="btn btn-primary btn-sm" style="width:100%;" id="segEkin" onclick="setDaftarTab('ekin')">✅ Sudah di e-Kin (0)</button>
+          <button type="button" class="btn btn-outline btn-sm" style="width:100%;" id="segAntrean" onclick="setDaftarTab('antrean')">⏳ Antrean (0)</button>
+        </div>
+        <div id="ekinList" class="list"></div>
+        <div id="jadwalList" class="list" style="display:none;"></div>
       </div>
     </section>
 
@@ -322,8 +327,10 @@
       jadwal: [],
       katalog: [...DEFAULT_KATALOG],
       paketTerakhir: [],
+      statusEkin: null,
       shaJadwal: null,
       katFilter: "Semua",
+      daftarTab: "ekin",
     };
     const $ = (id) => document.getElementById(id);
 
@@ -361,6 +368,17 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
+    window.setDaftarTab = (tab) => {
+      haptic();
+      state.daftarTab = tab;
+      $("segEkin").className = `btn btn-sm ${tab === "ekin" ? "btn-primary" : "btn-outline"}`;
+      $("segAntrean").className = `btn btn-sm ${tab === "antrean" ? "btn-primary" : "btn-outline"}`;
+      $("segEkin").style.width = "100%";
+      $("segAntrean").style.width = "100%";
+      $("ekinList").style.display = tab === "ekin" ? "flex" : "none";
+      $("jadwalList").style.display = tab === "antrean" ? "flex" : "none";
+    };
+
     function selectJenisByCode(idjenis, idkeg, namaJenis, namaKeg) {
       let idx = JENIS_OPTIONS.findIndex((o) => o.idjenis === String(idjenis) && o.idkeg === String(idkeg));
       if (idx === -1) {
@@ -382,26 +400,22 @@
       selectJenisByCode(item.idjenis_kinerja, item.idkegiatan, item.nama_jenis, item.nama_kegiatan);
       $("jKeterangan").value = item.keterangan;
       const lim = limitForDate($("jTanggal").value) || 465;
-      const used = state.jadwal.filter((x) => x.tanggal === $("jTanggal").value).reduce((s, x) => s + Number(x.menit || 0), 0);
-      const sisa = Math.max(1, lim - used);
-      // Pakai menit umum jika < sisa (misal Apel 15m), atau sisa harian jika kegiatan utama
+      const ekinUsed = (state.statusEkin && state.statusEkin.per_tanggal && state.statusEkin.per_tanggal[$("jTanggal").value]) || 0;
+      const qUsed = state.jadwal.filter((x) => x.tanggal === $("jTanggal").value).reduce((s, x) => s + Number(x.menit || 0), 0);
+      const sisa = Math.max(1, lim - Math.max(ekinUsed, qUsed));
       $("jMenit").value = item.menit_umum && item.menit_umum < sisa && item.menit_umum <= 120 ? item.menit_umum : sisa;
       switchView("tambah");
       toast(`Dipilih: ${item.label}`);
     };
 
-    window.pickPaketChip = (txt) => {
-      haptic();
-      $("jCatatan").value = txt;
-    };
+    window.pickPaketChip = (txt) => { haptic(); $("jCatatan").value = txt; };
 
     function renderQuickChips() {
-      const top6 = state.katalog.slice(0, 8);
-      $("presetChips").innerHTML = top6.map((item, idx) =>
+      const top8 = state.katalog.slice(0, 8);
+      $("presetChips").innerHTML = top8.map((item, idx) =>
         `<button type="button" class="chip" onclick="useKatalogItem(${idx})">${esc(item.label)}</button>`
       ).join("");
 
-      // Gabungkan paket dari jadwal terbaru + paket_terakhir dari database 4 bulan
       const recentSet = [];
       const seen = new Set();
       [...state.jadwal].reverse().forEach((j) => {
@@ -452,45 +466,84 @@
 
     function updateDateHint() {
       const tgl = $("jTanggal").value, lim = limitForDate(tgl);
-      const used = state.jadwal.filter((x) => x.tanggal === tgl).reduce((s, x) => s + Number(x.menit || 0), 0);
-      const sisa = Math.max(0, lim - used);
+      const ekinUsed = (state.statusEkin && state.statusEkin.per_tanggal && state.statusEkin.per_tanggal[tgl]) || 0;
+      const qUsed = state.jadwal.filter((x) => x.tanggal === tgl).reduce((s, x) => s + Number(x.menit || 0), 0);
+      const sisa = Math.max(0, lim - Math.max(ekinUsed, qUsed));
       $("jMenit").max = Math.max(1, lim || 465);
       $("jMenit").value = sisa > 0 ? sisa : (lim || 465);
       $("jTanggalHint").textContent = lim === 0
         ? `⚠️ ${hariForDate(tgl)} adalah akhir pekan`
-        : `${hariForDate(tgl)}, ${tgl} • Terjadwal ${used}m • Sisa ${sisa}/${lim}m`;
+        : `${hariForDate(tgl)} • Di e-Kin: ${ekinUsed}/${lim}m • Antrean: ${qUsed}m • Sisa: ${sisa}m`;
     }
 
     function renderStats() {
-      const tm = state.jadwal.reduce((s, x) => s + Number(x.menit || 0), 0);
-      const ud = new Set(state.jadwal.map((x) => x.tanggal)).size;
-      const pct = Math.min(100, (tm / 6750) * 100);
-      $("statMenit").innerHTML = `${tm.toLocaleString("id-ID")} <span>/ 6.750 mnt</span>`;
-      $("statPct").textContent = `${pct.toFixed(0)}%`;
-      $("progressBar").style.width = `${pct.toFixed(1)}%`;
-      $("statInfo").textContent = `${state.jadwal.length} paket • ${ud} hari kerja`;
-      $("navCount").textContent = String(state.jadwal.length);
+      const se = state.statusEkin;
+      if (se) {
+        const pct = Math.min(100, Number(se.prosen_total || 0));
+        $("statMenit").innerHTML = `${Number(se.total_menit || 0).toLocaleString("id-ID")} <span>/ ${Number(se.target_menit || 6750).toLocaleString("id-ID")} mnt (e-Kin)</span>`;
+        $("statPct").textContent = `${pct.toFixed(1)}%`;
+        $("progressBar").style.width = `${pct.toFixed(1)}%`;
+        const flag = se.cukup_21 ? "🟢 Aman 21 Des" : (se.cukup_22 ? "🟡 Butuh 22 Des" : "🔴 Kritis");
+        $("statInfo").textContent = `Kurang ${Number(se.sisa_target || 0).toLocaleString("id-ID")}m • ${flag}`;
+        $("statUpdated").textContent = se.updated_at || "";
+        $("navCount").textContent = String((se.entries || []).length + state.jadwal.length);
+      } else {
+        const tm = state.jadwal.reduce((s, x) => s + Number(x.menit || 0), 0);
+        const pct = Math.min(100, (tm / 6750) * 100);
+        $("statMenit").innerHTML = `${tm.toLocaleString("id-ID")} <span>/ 6.750 mnt</span>`;
+        $("statPct").textContent = `${pct.toFixed(0)}%`;
+        $("progressBar").style.width = `${pct.toFixed(1)}%`;
+        $("statInfo").textContent = `Antrean: ${state.jadwal.length} paket`;
+        $("statUpdated").textContent = "Hubungkan token untuk data e-Kin";
+        $("navCount").textContent = String(state.jadwal.length);
+      }
+    }
+
+    function renderEkinEntries() {
+      const entries = (state.statusEkin && state.statusEkin.entries) || [];
+      $("segEkin").textContent = `✅ Sudah di e-Kin (${entries.length})`;
+      if (!entries.length) {
+        $("ekinList").innerHTML = `<div class="empty">Belum ada entri bulan ini di situs e-Kinerja.<br>Tap <b>🔄 e-Kin</b> untuk menarik data terbaru.</div>`;
+        return;
+      }
+      const sorted = [...entries].sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+      $("ekinList").innerHTML = sorted.map((e) => `
+        <div class="item">
+          <div class="item-head">
+            <div class="item-date">${hariForDate(e.tanggal)}, ${e.tanggal}</div>
+            <div class="item-min">${e.menit}m • ${e.disetujui ? "✓ Disetujui" : "⏳ Menunggu"}</div>
+          </div>
+          <div class="item-title">${esc(e.keterangan)}</div>
+          ${e.catatan ? `<div class="item-paket">📦 ${esc(e.catatan)}</div>` : ""}
+          <div class="item-sub">${esc(e.nama_jenis)} — ${esc(e.nama_kegiatan)}</div>
+        </div>`).join("");
     }
 
     function renderJadwal() {
       const sorted = [...state.jadwal].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+      $("segAntrean").textContent = `⏳ Antrean (${sorted.length})`;
       if (!sorted.length) {
-        $("jadwalList").innerHTML = `<div class="empty">Belum ada paket terjadwal.<br>Tap <b>➕ Input</b> atau <b>📚 Katalog</b>.</div>`;
+        $("jadwalList").innerHTML = `<div class="empty">Tidak ada antrean paket yang belum terentri.<br>Tap <b>➕ Input</b> untuk menjadwalkan paket baru.</div>`;
         renderStats();
         return;
       }
+      const perTgl = (state.statusEkin && state.statusEkin.per_tanggal) || {};
       $("jadwalList").innerHTML = sorted.map((item) => {
         const idx = state.jadwal.indexOf(item);
         const lim = limitForDate(item.tanggal);
+        const ekinMin = Number(perTgl[item.tanggal] || 0);
+        const statusBadge = ekinMin >= lim
+          ? `<span class="item-min">✅ Sudah penuh di e-Kin (${ekinMin}m)</span>`
+          : `<span class="item-freq">⏳ Belum terentri (${ekinMin}/${lim}m)</span>`;
         return `
           <div class="item">
             <div class="item-head">
               <div class="item-date">${hariForDate(item.tanggal)}, ${item.tanggal}</div>
-              <div class="item-min">${item.menit}/${lim}m</div>
+              ${statusBadge}
             </div>
             <div class="item-title">${esc(item.keterangan)}</div>
             ${item.catatan ? `<div class="item-paket">📦 ${esc(item.catatan)}</div>` : ""}
-            <div class="item-sub">${esc(item.nama_jenis)} — ${esc(item.nama_kegiatan)}</div>
+            <div class="item-sub">${item.menit}m • ${esc(item.nama_jenis)} — ${esc(item.nama_kegiatan)}</div>
             <div class="item-foot">
               <button class="btn btn-outline btn-sm" onclick="duplicateNextDay(${idx})">+1 Hari</button>
               <button class="btn btn-danger btn-sm" onclick="removeJadwal(${idx})">Hapus</button>
@@ -576,13 +629,14 @@
       if (!token) {
         $("syncPill").textContent = "Setup Token"; $("syncPill").className = "pill";
         state.jadwal = JSON.parse(localStorage.getItem("ek_jadwal_cache") || "[]");
-        renderJadwal(); renderKatalog(); renderQuickChips(); updateDateHint();
+        renderEkinEntries(); renderJadwal(); renderKatalog(); renderQuickChips(); updateDateHint();
         return;
       }
       try {
-        const [j, k] = await Promise.all([
+        const [j, k, s] = await Promise.all([
           ghFetch("config/jadwal.json"),
           ghFetch("config/katalog_kegiatan.json").catch(() => null),
+          ghFetch("config/status_ekin.json").catch(() => null),
         ]);
         state.jadwal = j.json.items || [];
         state.shaJadwal = j.sha;
@@ -590,9 +644,12 @@
           state.katalog = k.json.katalog;
           state.paketTerakhir = k.json.paket_terakhir || [];
         }
+        if (s && s.json) {
+          state.statusEkin = s.json;
+        }
         saveLocal();
         $("syncPill").textContent = "Terhubung ✓"; $("syncPill").className = "pill ok";
-        renderJadwal(); renderKatalog(); renderQuickChips(); updateDateHint();
+        renderEkinEntries(); renderJadwal(); renderKatalog(); renderQuickChips(); updateDateHint();
       } catch (e) {
         $("syncPill").textContent = "Gagal Sync"; $("syncPill").className = "pill";
         toast(`Gagal muat: ${e.message}`);
@@ -602,7 +659,7 @@
     window.triggerWorkflow = async (mode, apply) => {
       haptic("medium");
       const { repo, branch, token } = getConn();
-      if (!token) { toast("Isi GitHub Token dulu di bawah!"); return; }
+      if (!token) { toast("Isi GitHub Token dulu di tab Bot!"); switchView("sync"); return; }
       if (apply && !confirm(`Yakin KIRIM SUNGGUHAN (${mode}) ke e-Kinerja?`)) return;
       try {
         const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/auto-ekinerja.yml/dispatches`, {
@@ -611,7 +668,8 @@
           body: JSON.stringify({ ref: branch, inputs: { mode, apply: String(apply) } }),
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        toast(`🚀 '${mode}' jalan! Cek chat bot ±30 detik.`);
+        toast(`🔄 '${mode}' berjalan! Data ter-update ±25 detik.`);
+        setTimeout(() => loadFromGitHub(), 28000);
       } catch (e) { toast(`❌ ${e.message}`); }
     };
 
@@ -667,7 +725,7 @@
       await syncJadwal();
     });
 
-    $("btnReloadGh").addEventListener("click", loadFromGitHub);
+    $("btnRefreshEkin").addEventListener("click", () => triggerWorkflow("status", false));
     $("btnSyncNow").addEventListener("click", () => syncJadwal());
     $("btnSaveConn").addEventListener("click", () => {
       haptic();
@@ -686,6 +744,7 @@
     const c = getConn();
     $("ghRepo").value = c.repo; $("ghBranch").value = c.branch; $("ghToken").value = c.token;
     $("jTanggal").value = todayISO();
+    setDaftarTab("ekin");
     loadFromGitHub();
   </script>
 </body>
