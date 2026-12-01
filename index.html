@@ -508,7 +508,9 @@
     async function ghFetch(p) {
       const { repo, branch, token } = getConn();
       if (!token) throw new Error("Token belum diset");
-      const r = await fetch(`https://api.github.com/repos/${repo}/contents/${p}?ref=${branch}`, {
+      const url = `https://api.github.com/repos/${repo}/contents/${p}?ref=${encodeURIComponent(branch)}&_t=${Date.now()}`;
+      const r = await fetch(url, {
+        cache: "no-store",
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}` },
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -519,28 +521,45 @@
     async function ghSave(p, obj, sha, msg) {
       const { repo, branch, token } = getConn();
       if (!token) return null;
-      let ls = sha;
-      try { ls = (await ghFetch(p)).sha; } catch (_) {}
-      const body = { message: msg, branch, content: b64e(JSON.stringify(obj, null, 2) + "\n") };
-      if (ls) body.sha = ls;
-      const r = await fetch(`https://api.github.com/repos/${repo}/contents/${p}`, {
-        method: "PUT",
-        headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return (await r.json()).content.sha;
+      const content = b64e(JSON.stringify(obj, null, 2) + "\n");
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let ls = sha;
+        try { ls = (await ghFetch(p)).sha; } catch (_) {}
+        const body = { message: msg, branch, content };
+        if (ls) body.sha = ls;
+        const r = await fetch(`https://api.github.com/repos/${repo}/contents/${p}`, {
+          method: "PUT",
+          cache: "no-store",
+          headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (r.ok) return (await r.json()).content.sha;
+        if (r.status === 409 && attempt === 0) {
+          await new Promise((res) => setTimeout(res, 400));
+          continue;
+        }
+        throw new Error(`HTTP ${r.status}`);
+      }
+      return null;
     }
 
+    let syncInFlight = false;
     async function syncJadwal(silent = false) {
       if (!getConn().token) {
         if (!silent) toast("Tersimpan lokal. Isi token di tab Bot.");
         return;
       }
+      if (syncInFlight) return;
+      syncInFlight = true;
       try {
         state.shaJadwal = await ghSave("config/jadwal.json", { _catatan: "Daftar paket via Mini App.", items: state.jadwal }, state.shaJadwal, "chore(miniapp): update daftar paket");
         toast("✅ Tersimpan ke GitHub!");
-      } catch (e) { toast(`❌ Sync gagal: ${e.message}`); }
+      } catch (e) {
+        toast(`❌ Sync gagal: ${e.message}`);
+      } finally {
+        syncInFlight = false;
+      }
     }
 
     window.removeJadwal = async (i) => { haptic(); state.jadwal.splice(i, 1); saveLocal(); renderJadwal(); updateDateHint(); await syncJadwal(true); };
