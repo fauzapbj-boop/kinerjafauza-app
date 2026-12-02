@@ -832,7 +832,15 @@
         catatan: $("jCatatan").value.trim(),
       });
       saveLocal(); renderJadwal();
+      $("jKeterangan").value = "";
       $("jCatatan").value = "";
+      // Jika tanggal tersebut sekarang sudah penuh, otomatis maju ke hari kerja berikutnya
+      const limAfter = limitForDate(tgl);
+      const ekinAfter = (state.statusEkin && state.statusEkin.per_tanggal && state.statusEkin.per_tanggal[tgl]) || 0;
+      const qAfter = state.jadwal.filter((x) => x.tanggal === tgl).reduce((s, x) => s + Number(x.menit || 0), 0);
+      if (ekinAfter + qAfter >= limAfter) {
+        $("jTanggal").value = nextWorkdayISO(tgl);
+      }
       updateDateHint();
       await syncJadwal();
     });
