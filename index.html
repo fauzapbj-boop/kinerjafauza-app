@@ -530,7 +530,8 @@
 
     function renderJadwal() {
       const sorted = [...state.jadwal].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
-      $("segAntrean").textContent = `⏳ Antrean (${sorted.length})`;
+      const totalQ = sorted.reduce((s, x) => s + Number(x.menit || 0), 0);
+      $("segAntrean").textContent = `⏳ Antrean (${sorted.length} • ${totalQ}m)`;
       if (!sorted.length) {
         $("jadwalList").innerHTML = `<div class="empty">Tidak ada antrean paket yang belum terentri.<br>Tap <b>➕ Input</b> untuk menjadwalkan paket baru.</div>`;
         renderStats();
@@ -542,18 +543,22 @@
         const lim = limitForDate(item.tanggal);
         const ekinMin = Number(perTgl[item.tanggal] || 0);
         const statusBadge = ekinMin >= lim
-          ? `<span class="item-min">✅ Sudah penuh di e-Kin (${ekinMin}m)</span>`
+          ? `<span class="item-min">✅ Tanggal penuh (${ekinMin}/${lim}m)</span>`
           : `<span class="item-freq">⏳ Belum terentri (${ekinMin}/${lim}m)</span>`;
         return `
           <div class="item">
             <div class="item-head">
               <div class="item-date">${hariForDate(item.tanggal)}, ${item.tanggal}</div>
-              ${statusBadge}
+              <div style="display:flex;gap:5px;align-items:center;">
+                <span class="item-min">⏱ ${item.menit} mnt</span>
+                ${statusBadge}
+              </div>
             </div>
             <div class="item-title">${esc(item.keterangan)}</div>
             ${item.catatan ? `<div class="item-paket">📦 ${esc(item.catatan)}</div>` : ""}
-            <div class="item-sub">${item.menit}m • ${esc(item.nama_jenis)} — ${esc(item.nama_kegiatan)}</div>
+            <div class="item-sub">${esc(item.nama_jenis)} — ${esc(item.nama_kegiatan)}</div>
             <div class="item-foot">
+              <button class="btn btn-outline btn-sm" onclick="editJadwal(${idx})">✏️ Edit</button>
               <button class="btn btn-outline btn-sm" onclick="duplicateNextDay(${idx})">+1 Hari</button>
               <button class="btn btn-danger btn-sm" onclick="removeJadwal(${idx})">Hapus</button>
             </div>
@@ -562,6 +567,22 @@
       renderStats();
       renderQuickChips();
     }
+
+    window.editJadwal = (idx) => {
+      haptic();
+      const item = state.jadwal[idx];
+      if (!item) return;
+      state.jadwal.splice(idx, 1);
+      saveLocal(); renderJadwal();
+      $("jTanggal").value = item.tanggal;
+      selectJenisByCode(item.idjenis_kinerja, item.idkegiatan, item.nama_jenis, item.nama_kegiatan);
+      $("jKeterangan").value = item.keterangan;
+      $("jCatatan").value = item.catatan || "";
+      updateDateHint();
+      $("jMenit").value = item.menit;
+      switchView("tambah");
+      toast("Ubah tanggal/menit lalu klik Simpan.");
+    };
 
     function saveLocal() { localStorage.setItem("ek_jadwal_cache", JSON.stringify(state.jadwal)); }
     function b64e(s) { return btoa(unescape(encodeURIComponent(s))); }
