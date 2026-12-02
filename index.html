@@ -129,6 +129,23 @@
       max-width: 90vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .toast.show { display: block; }
+    .alert-box {
+      display: none;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.78rem;
+      line-height: 1.4;
+      margin: -4px 0 12px;
+    }
+    .alert-box.danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .alert-box.show { display: block; }
     a { color: var(--primary); }
   </style>
 </head>
@@ -172,7 +189,8 @@
               <input type="number" id="jMenit" min="1" max="465" inputmode="numeric" required />
             </div>
           </div>
-          <div class="hint" id="jTanggalHint" style="margin:-6px 0 12px;"></div>
+          <div class="hint" id="jTanggalHint" style="margin:-6px 0 10px;"></div>
+          <div id="jLimitAlert" class="alert-box"></div>
 
           <div class="field">
             <label for="jJenis">Jenis &amp; Kegiatan</label>
@@ -473,16 +491,48 @@
 
     window.setKatFilter = (c) => { haptic(); state.katFilter = c; renderKatalog(); };
 
+    function checkLimitAlert() {
+      const box = $("jLimitAlert");
+      const tgl = $("jTanggal").value;
+      const lim = limitForDate(tgl);
+      const inp = Number($("jMenit").value || 0);
+      if (!tgl || lim === 0) {
+        box.className = "alert-box";
+        box.textContent = "";
+        return { over: false, full: false, sisaEkin: 0, lim };
+      }
+      const ekinUsed = (state.statusEkin && state.statusEkin.per_tanggal && state.statusEkin.per_tanggal[tgl]) || 0;
+      const qUsed = state.jadwal.filter((x) => x.tanggal === tgl).reduce((s, x) => s + Number(x.menit || 0), 0);
+      const sisaEkin = Math.max(0, lim - ekinUsed);
+      const totalGabungan = ekinUsed + qUsed + inp;
+
+      if (ekinUsed >= lim) {
+        box.className = "alert-box danger show";
+        box.innerHTML = `⛔ <b>Tanggal ${tgl} sudah PENUH di e-Kin (${ekinUsed}/${lim}m)!</b><br>Entri baru tidak akan masuk ke e-Kin kecuali Anda kurangi dulu menit di web e-Kin, atau ganti ke tanggal lain.`;
+        return { over: true, full: true, sisaEkin, lim, ekinUsed, qUsed };
+      }
+      if (totalGabungan > lim) {
+        const sisaBersih = Math.max(0, lim - ekinUsed - qUsed);
+        box.className = "alert-box show";
+        box.innerHTML = `⚠️ <b>Melebihi batas ${lim}m!</b> Di e-Kin: ${ekinUsed}m, Antrean: ${qUsed}m, Input: ${inp}m (total ${totalGabungan}m). Sisa yang masih bisa masuk: <b>${sisaBersih}m</b>.`;
+        return { over: true, full: false, sisaEkin: sisaBersih, lim, ekinUsed, qUsed };
+      }
+      box.className = "alert-box";
+      box.textContent = "";
+      return { over: false, full: false, sisaEkin, lim, ekinUsed, qUsed };
+    }
+
     function updateDateHint() {
       const tgl = $("jTanggal").value, lim = limitForDate(tgl);
       const ekinUsed = (state.statusEkin && state.statusEkin.per_tanggal && state.statusEkin.per_tanggal[tgl]) || 0;
       const qUsed = state.jadwal.filter((x) => x.tanggal === tgl).reduce((s, x) => s + Number(x.menit || 0), 0);
-      const sisa = Math.max(0, lim - Math.max(ekinUsed, qUsed));
+      const sisa = Math.max(0, lim - ekinUsed - qUsed);
       $("jMenit").max = Math.max(1, lim || 465);
       $("jMenit").value = sisa > 0 ? sisa : (lim || 465);
       $("jTanggalHint").textContent = lim === 0
         ? `⚠️ ${hariForDate(tgl)} adalah akhir pekan`
         : `${hariForDate(tgl)} • Di e-Kin: ${ekinUsed}/${lim}m • Antrean: ${qUsed}m • Sisa: ${sisa}m`;
+      checkLimitAlert();
     }
 
     function renderStats() {
@@ -751,12 +801,28 @@
     });
 
     $("jTanggal").addEventListener("change", updateDateHint);
+    $("jMenit").addEventListener("input", checkLimitAlert);
     $("katalogSearch").addEventListener("input", renderKatalog);
 
     $("jadwalForm").addEventListener("submit", async (e) => {
       e.preventDefault(); haptic("medium");
       const o = JENIS_OPTIONS[Number($("jJenis").value)], tgl = $("jTanggal").value, m = Number($("jMenit").value);
       if (limitForDate(tgl) === 0) { toast("Pilih hari Senin–Jumat!"); return; }
+      const chk = checkLimitAlert();
+      if (chk.full) {
+        const ok = confirm(
+          `⚠️ Tanggal ${tgl} sudah PENUH di e-Kin (${chk.ekinUsed}/${chk.lim}m)!\n\n` +
+          `Jika tetap disimpan, entri ini akan dilewati saat kirim kecuali menit di e-Kin dikurangi dulu.\n\nTetap simpan ke antrean?`
+        );
+        if (!ok) return;
+      } else if (chk.over) {
+        const ok = confirm(
+          `⚠️ Total menit melebihi batas ${chk.lim}m pada ${tgl}!\n` +
+          `(Di e-Kin: ${chk.ekinUsed}m, Antrean: ${chk.qUsed}m, Input: ${m}m — sisa tersedia: ${chk.sisaEkin}m).\n\n` +
+          `Tetap simpan ke antrean?`
+        );
+        if (!ok) return;
+      }
       state.jadwal.push({
         tanggal: tgl, menit: m,
         idjenis_kinerja: o.idjenis, idkegiatan: o.idkeg,
