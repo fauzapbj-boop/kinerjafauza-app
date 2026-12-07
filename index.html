@@ -578,12 +578,24 @@
         </div>`).join("");
     }
 
+    function isAlreadyInEkin(item) {
+      if (!state.statusEkin) return false;
+      const perTgl = state.statusEkin.per_tanggal || {};
+      const lim = limitForDate(item.tanggal);
+      if (lim > 0 && Number(perTgl[item.tanggal] || 0) >= lim) return true;
+      const ketNorm = String(item.keterangan || "").trim().toLowerCase().replace(/\s+/g, " ");
+      return (state.statusEkin.entries || []).some(
+        (e) => e.tanggal === item.tanggal && String(e.keterangan || "").trim().toLowerCase().replace(/\s+/g, " ") === ketNorm
+      );
+    }
+
     function renderJadwal() {
-      const sorted = [...state.jadwal].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+      const pending = state.jadwal.filter((item) => !isAlreadyInEkin(item));
+      const sorted = [...pending].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
       const totalQ = sorted.reduce((s, x) => s + Number(x.menit || 0), 0);
       $("segAntrean").textContent = `⏳ Antrean (${sorted.length} • ${totalQ}m)`;
       if (!sorted.length) {
-        $("jadwalList").innerHTML = `<div class="empty">Tidak ada antrean paket yang belum terentri.<br>Tap <b>➕ Input</b> untuk menjadwalkan paket baru.</div>`;
+        $("jadwalList").innerHTML = `<div class="empty">Semua antrean sudah masuk ke e-Kinerja! 🎉<br>Tap <b>➕ Input</b> untuk menjadwalkan kegiatan berikutnya.</div>`;
         renderStats();
         return;
       }
@@ -592,9 +604,7 @@
         const idx = state.jadwal.indexOf(item);
         const lim = limitForDate(item.tanggal);
         const ekinMin = Number(perTgl[item.tanggal] || 0);
-        const statusBadge = ekinMin >= lim
-          ? `<span class="item-min">✅ Tanggal penuh (${ekinMin}/${lim}m)</span>`
-          : `<span class="item-freq">⏳ Belum terentri (${ekinMin}/${lim}m)</span>`;
+        const statusBadge = `<span class="item-freq">⏳ Belum terentri (${ekinMin}/${lim}m)</span>`;
         return `
           <div class="item">
             <div class="item-head">
